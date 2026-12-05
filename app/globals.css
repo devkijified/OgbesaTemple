@@ -1,8 +1,4 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
-
-body {
-  margin: 0;
-  padding: 0;
-}
+/* The app's design system (Dawn Compound Ledger) lives in the client
+   theme, self-hosted Kijitech fonts included. This file only pulls it in
+   so Next.js serves one stylesheet for the whole app. */
+@import "../client/src/theme.css";

@@ -1,0 +1,205 @@
+/* Kijitech Playbook fonts, self-hosted on this app's own origin.
+   Aeonik Pro Bold is the display face; Figtree is the body face.
+   Neither carries the Yoruba subdot letters (ẹ, ọ, ṣ), so Yoruba words and
+   Odù names use "Yoruba Text": a self-hosted Noto Serif subset verified to
+   carry every subdot letter and tone mark. No font loads from a CDN. */
+@font-face {
+  font-family: "Aeonik Pro";
+  src: url("./assets/aeonik-pro-bold.woff2") format("woff2"), url("./assets/aeonik-pro-bold.woff") format("woff");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Figtree";
+  src: url("./assets/figtree-variable.woff2") format("woff2");
+  font-weight: 300 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Yoruba Text";
+  src: url("./assets/yoruba-text-regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Yoruba Text";
+  src: url("./assets/yoruba-text-semibold.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+@import "tailwindcss";
+@import "tailwindcss-safe-area";
+
+@theme {
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 14px;
+  --text-sm--line-height: 20px;
+  --text-base: 16px;
+  --text-base--line-height: 24px;
+  --text-lg: 18px;
+  --text-lg--line-height: 28px;
+  --text-xl: 20px;
+  --text-xl--line-height: 28px;
+  --text-2xl: 24px;
+  --text-2xl--line-height: 32px;
+  --text-3xl: 30px;
+  --text-3xl--line-height: 36px;
+  --font-display: "Aeonik Pro", "Figtree", system-ui, sans-serif;
+  --font-sans: "Figtree", system-ui, sans-serif;
+  --font-serif: "Yoruba Text", Georgia, serif;
+}
+
+:root {
+  color-scheme: light;
+  --bg: #efe6d2;
+  --surface: #faf5ea;
+  --surface-2: #f3ead6;
+  --text: #241d12;
+  --dim: #7a6c52;
+  --border: #e0d3b4;
+  --accent: #1d2a4d;
+  --brand: #7a4a21;
+  --teal: #175263;
+  --gold: #c9962e;
+  --gold-soft: #f0dfae;
+  --terra: #b4552d;
+  --green: #2e6b34;
+  --radius: 18px;
+  --space-surface: var(--surface);
+  --space-surface-alt: var(--surface-2);
+  --space-muted: var(--dim);
+  --space-border: var(--border);
+  --space-accent: var(--accent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #0d1120;
+    --surface: #171d33;
+    --surface-2: #1f2742;
+    --text: #f3ecd9;
+    --dim: #a99e83;
+    --border: #2e3a5f;
+    --accent: #8fa5dd;
+    --brand: #d29a5b;
+    --teal: #2a7d94;
+    --gold: #d9ab45;
+    --gold-soft: #3a3220;
+    --terra: #d07a4e;
+    --green: #7bc47f;
+  }
+}
+
+html, body {
+  font-family: var(--font-sans);
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+
+.font-display {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.font-yoruba {
+  font-family: var(--font-serif);
+}
+
+/* App-like screen transitions */
+@keyframes screen-in {
+  from { opacity: 0; transform: translateX(14px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes sheet-up {
+  from { transform: translateY(48px); opacity: 0.4; }
+  to { transform: translateY(0); opacity: 1; }
+}
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.screen-in { animation: screen-in 0.22s ease-out both; }
+.sheet-up { animation: sheet-up 0.26s cubic-bezier(0.32, 0.9, 0.35, 1) both; }
+.fade-in { animation: fade-in 0.2s ease-out both; }
+
+/* Staggered list entrances, spring eased */
+@keyframes row-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.99); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.stagger > * { animation: row-in 0.38s cubic-bezier(0.22, 1.25, 0.36, 1) both; }
+.stagger > *:nth-child(2) { animation-delay: 45ms; }
+.stagger > *:nth-child(3) { animation-delay: 90ms; }
+.stagger > *:nth-child(4) { animation-delay: 135ms; }
+.stagger > *:nth-child(5) { animation-delay: 180ms; }
+.stagger > *:nth-child(6) { animation-delay: 225ms; }
+.stagger > *:nth-child(7) { animation-delay: 270ms; }
+.stagger > *:nth-child(8) { animation-delay: 315ms; }
+
+/* A quiet ceremonial ring when a passcode is shown */
+@keyframes ceremony {
+  0% { box-shadow: 0 0 0 0 rgba(201, 150, 46, 0); }
+  30% { box-shadow: 0 0 0 7px rgba(201, 150, 46, 0.45); }
+  100% { box-shadow: 0 0 0 0 rgba(201, 150, 46, 0); }
+}
+.ceremony { animation: ceremony 1.8s ease-out 0.35s 1 both; }
+
+/* The record button breathes gold while the microphone is live */
+@keyframes rec-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(201, 150, 46, 0.5); }
+  100% { box-shadow: 0 0 0 14px rgba(201, 150, 46, 0); }
+}
+.rec-pulse { animation: rec-pulse 1.5s ease-out infinite; }
+
+/* A soft red breathing dot while recording */
+@keyframes rec-dot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.8); }
+}
+.rec-dot { animation: rec-dot 1.2s ease-in-out infinite; }
+
+/* The moment an invoice lands fully paid */
+@keyframes paid-in {
+  from { opacity: 0; transform: scale(0.95) translateY(8px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+.paid-in { animation: paid-in 0.5s cubic-bezier(0.22, 1.3, 0.36, 1) both; }
+
+@keyframes shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+.skeleton {
+  background: linear-gradient(100deg, var(--surface-2) 40%, var(--gold-soft) 50%, var(--surface-2) 60%);
+  background-size: 200% 100%;
+  animation: shimmer 1.3s infinite linear;
+  border-radius: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .screen-in, .sheet-up, .fade-in, .skeleton, .stagger > *, .ceremony, .paid-in, .rec-pulse, .rec-dot { animation: none; }
+}
+
+@layer base {
+  /* Playbook touch law: every tappable target is at least 44px tall,
+     and fields render at 16px so iOS never zooms on focus. */
+  button, [role="button"], select, summary {
+    min-height: 2.75rem;
+  }
+  input:not([type="checkbox"], [type="radio"]), select, textarea {
+    font-size: 1rem;
+  }
+  button, [role="button"] {
+    touch-action: manipulation;
+  }
+  :focus-visible {
+    outline: 2px solid var(--gold);
+    outline-offset: 2px;
+  }
+}

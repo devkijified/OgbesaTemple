@@ -5164,7 +5164,7 @@ function PinPad({
           type="password"
           inputMode="numeric"
           autoComplete="off"
-          placeholder="••••"
+          placeholder="Enter PIN"
           className="min-h-14 w-full rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] px-4 text-center font-display text-[24px] tracking-[0.4em] text-[var(--text)] outline-none placeholder:text-[var(--dim)] focus:border-[var(--gold)]"
         />
       </div>
@@ -5210,7 +5210,7 @@ function AuthScreen({
   };
 
   return (
-    <div className="screen-in relative flex min-h-full flex-col overflow-hidden bg-[#141b31]">
+    <div className="screen-in relative -mb-5 flex min-h-full flex-col overflow-hidden bg-[#141b31]">
       <img
         src={heroArt}
         alt="Carved opon Ifá tray with palm nuts and cowries on adire cloth"
@@ -5275,7 +5275,7 @@ function AuthScreen({
               <>
                 <div
                   ref={listRef}
-                  className={`mt-7 rounded-3xl transition-shadow ${flash ? "ring-2 ring-[var(--gold)]" : ""}`}
+                  className={`mt-7 rounded-3xl transition-all ${flash ? "bg-white/10 ring-2 ring-[var(--gold)]" : ""}`}
                 >
                   <p className="text-[11px] font-bold uppercase tracking-[0.18em]" style={{ color: "var(--gold-soft)" }}>
                     Sign in

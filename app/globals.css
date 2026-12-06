@@ -2,3 +2,6 @@
    theme, self-hosted Kijitech fonts included. This file only pulls it in
    so Next.js serves one stylesheet for the whole app. */
 @import "../client/src/theme.css";
+
+/* Hide the Netlify badge widget injected on the hosted page. */
+.nl-wrap { display: none !important; }

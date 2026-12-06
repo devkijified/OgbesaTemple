@@ -5210,21 +5210,16 @@ function AuthScreen({
   };
 
   return (
-    <div className="screen-in flex min-h-full flex-col">
-      <div className="px-5 pt-5">
-        <div className="overflow-hidden rounded-[28px] shadow-sm">
-          <img src={heroArt} alt="Carved opon Ifá tray with palm nuts and cowries on adire cloth" className="h-44 w-full object-cover" />
-        </div>
-        <p className="mt-5 font-yoruba text-sm italic text-[var(--terra)]">Ilé ìwé iṣẹ́ àwọn awo</p>
-        <h1 className="mt-1 font-display text-[32px] leading-[1.1] text-[var(--text)]">Babalawo</h1>
-        <p className="mt-2 max-w-[34ch] text-[15px] leading-relaxed text-[var(--dim)]">
-          Your temple's record book: client files, <span className="font-yoruba">ìdáfá</span> sittings,
-          charges, payments, invoices, and what comes next.
-        </p>
-      </div>
-      <div className="flex flex-1 flex-col px-5 pt-5">
+    <div className="screen-in relative flex min-h-full flex-col overflow-hidden bg-[#141b31]">
+      <img
+        src={heroArt}
+        alt="Carved opon Ifá tray with palm nuts and cowries on adire cloth"
+        className="absolute inset-0 h-full w-full object-cover"
+      />
+      <div className="absolute inset-0 bg-gradient-to-b from-[#141b31]/25 via-[#141b31]/35 to-[#141b31]" />
+      <div className="relative flex flex-1 flex-col px-5 pb-7 pt-5">
         {selected ? (
-          <div>
+          <div className="mt-auto rounded-[28px] bg-[var(--bg)] p-5 shadow-xl">
             <PinPad
               title={`${selected.templeName}`}
               subtitle={`Sign in as ${selected.title} ${selected.name}. Enter the PIN for this temple.`}
@@ -5254,84 +5249,80 @@ function AuthScreen({
           </div>
         ) : (
           <>
+            <div className="mt-auto">
+              <p className="font-yoruba text-[15px] italic" style={{ color: "var(--gold-soft)" }}>
+                Ilé ìwé iṣẹ́ àwọn awo
+              </p>
+              <h1 className="mt-1.5 font-display text-[36px] leading-[1.05]" style={{ color: "var(--surface)" }}>
+                Babalawo
+              </h1>
+              <p className="mt-2 text-[15px] leading-relaxed text-white/85">
+                The record book for your temple.
+              </p>
+            </div>
             {loading ? (
-              <div className="space-y-3" aria-label="Loading temples">
-                <Skeleton className="h-40 w-full rounded-[28px]" />
+              <div className="mt-7 space-y-3" aria-label="Loading temples">
+                <Skeleton className="h-16 w-full rounded-3xl" />
                 <Skeleton className="h-14 w-full rounded-2xl" />
               </div>
             ) : priests.length === 0 ? (
-              <div className="rounded-[28px] bg-[var(--surface)] p-5 shadow-sm">
-                <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--accent)] text-[var(--gold-soft)]">
-                  <Ic name="landmark" size={22} />
-                </span>
-                <p className="mt-4 font-display text-[19px] leading-snug text-[var(--text)]">No temple here yet</p>
-                <p className="mt-1.5 text-sm leading-relaxed text-[var(--dim)]">
-                  The first Babalawo sets up his temple in about a minute. His clients, sittings and
-                  payments will live in it, and only he holds the PIN.
-                </p>
-              </div>
-            ) : (
-              <div
-                ref={listRef}
-                className={`rounded-3xl transition-shadow ${flash ? "ring-2 ring-[var(--gold)] ring-offset-2 ring-offset-[var(--bg)]" : ""}`}
-              >
-                <p className="font-display text-[19px] text-[var(--text)]">Sign in</p>
-                <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">
-                  Returning Babalawo, choose your temple and enter its PIN.
-                </p>
-                <div className="mt-3 space-y-2.5">
-                {priests.map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    disabled={p.status === "suspended"}
-                    onClick={() => setSelected(p)}
-                    aria-label={`Sign in to ${p.templeName}`}
-                    className="flex w-full items-center gap-3 rounded-3xl bg-[var(--surface)] p-4 text-left shadow-sm transition active:scale-[0.99] disabled:opacity-55"
-                  >
-                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[var(--accent)] text-[var(--gold-soft)]">
-                      <Ic name="landmark" size={21} />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate font-display text-[15px] text-[var(--text)]">{p.templeName}</span>
-                      <span className="block truncate text-sm text-[var(--dim)]">
-                        {p.title} {p.name}
-                        {p.location ? ` · ${p.location}` : ""}
-                      </span>
-                    </span>
-                    {p.status === "suspended" ? (
-                      <Chip tone="dim">Suspended</Chip>
-                    ) : (
-                      <Ic name="chevron" size={18} className="text-[var(--dim)]" />
-                    )}
-                  </button>
-                ))}
-                </div>
-              </div>
-            )}
-            {!loading && priests.length > 0 ? (
-              <div className="mt-6">
-                <GoldButton onClick={goToSignIn}>
-                  <Ic name="key" size={19} /> Sign in to my temple
-                </GoldButton>
-                <button
-                  type="button"
-                  onClick={onSetup}
-                  className="mt-2 flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[var(--surface)] font-display text-[15px] text-[var(--text)] shadow-sm transition active:scale-[0.99]"
-                >
-                  <Ic name="plus" size={18} /> I am a Babalawo, set up my temple
-                </button>
-              </div>
-            ) : (
-              <div className="mt-5">
+              <div className="mt-7">
                 <GoldButton onClick={onSetup}>
-                  <Ic name="plus" size={19} /> I am a Babalawo, set up my temple
+                  <Ic name="plus" size={19} /> Set up my temple
                 </GoldButton>
               </div>
+            ) : (
+              <>
+                <div
+                  ref={listRef}
+                  className={`mt-7 rounded-3xl transition-shadow ${flash ? "ring-2 ring-[var(--gold)]" : ""}`}
+                >
+                  <p className="text-[11px] font-bold uppercase tracking-[0.18em]" style={{ color: "var(--gold-soft)" }}>
+                    Sign in
+                  </p>
+                  <div className="mt-2.5 space-y-2.5">
+                    {priests.map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        disabled={p.status === "suspended"}
+                        onClick={() => setSelected(p)}
+                        aria-label={`Sign in to ${p.templeName}`}
+                        className="flex w-full items-center gap-3 rounded-3xl bg-[var(--surface)] p-4 text-left shadow-sm transition active:scale-[0.99] disabled:opacity-55"
+                      >
+                        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[var(--accent)] text-[var(--gold-soft)]">
+                          <Ic name="landmark" size={21} />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate font-display text-[15px] text-[var(--text)]">{p.templeName}</span>
+                          <span className="block truncate text-sm text-[var(--dim)]">
+                            {p.title} {p.name}
+                            {p.location ? ` · ${p.location}` : ""}
+                          </span>
+                        </span>
+                        {p.status === "suspended" ? (
+                          <Chip tone="dim">Suspended</Chip>
+                        ) : (
+                          <Ic name="chevron" size={18} className="text-[var(--dim)]" />
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="mt-5">
+                  <GoldButton onClick={goToSignIn}>
+                    <Ic name="key" size={19} /> Sign in to my temple
+                  </GoldButton>
+                  <button
+                    type="button"
+                    onClick={onSetup}
+                    className="mt-2.5 flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-white/10 font-display text-[15px] text-white ring-1 ring-white/25 backdrop-blur-sm transition active:scale-[0.99]"
+                  >
+                    <Ic name="plus" size={18} /> Set up my temple
+                  </button>
+                </div>
+              </>
             )}
-            <p className="mt-auto px-2 pb-2 pt-10 text-center text-[12.5px] leading-relaxed text-[var(--dim)]">
-              For Babalawos only. A client reaches his record only through the link his Babalawo shares with him.
-            </p>
           </>
         )}
       </div>

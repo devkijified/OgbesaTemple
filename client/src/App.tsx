@@ -5211,15 +5211,16 @@ function AuthScreen({
 
   return (
     <div className="screen-in flex min-h-full flex-col">
-      <div className="relative">
-        <img src={heroArt} alt="Carved opon Ifá tray with palm nuts and cowries on adire cloth" className="h-48 w-full object-cover" />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#141b31]/85 via-transparent to-transparent" />
-        <div className="absolute inset-x-0 bottom-0 p-5">
-          <p className="font-yoruba text-sm italic" style={{ color: "var(--gold-soft)" }}>Ilé ìwé iṣẹ́ àwọn awo</p>
-          <h1 className="font-display text-[27px] leading-tight text-white" style={{ color: "var(--surface)" }}>
-            Babalawo
-          </h1>
+      <div className="px-5 pt-5">
+        <div className="overflow-hidden rounded-[28px] shadow-sm">
+          <img src={heroArt} alt="Carved opon Ifá tray with palm nuts and cowries on adire cloth" className="h-44 w-full object-cover" />
         </div>
+        <p className="mt-5 font-yoruba text-sm italic text-[var(--terra)]">Ilé ìwé iṣẹ́ àwọn awo</p>
+        <h1 className="mt-1 font-display text-[32px] leading-[1.1] text-[var(--text)]">Babalawo</h1>
+        <p className="mt-2 max-w-[34ch] text-[15px] leading-relaxed text-[var(--dim)]">
+          Your temple's record book: client files, <span className="font-yoruba">ìdáfá</span> sittings,
+          charges, payments, invoices, and what comes next.
+        </p>
       </div>
       <div className="flex flex-1 flex-col px-5 pt-5">
         {selected ? (
@@ -5253,26 +5254,28 @@ function AuthScreen({
           </div>
         ) : (
           <>
-            <p className="text-[15px] leading-relaxed text-[var(--text)]">
-              The record book for your temple: every client's file, every{" "}
-              <span className="font-yoruba">ìdáfá</span> sitting, every charge, payment and invoice, and what
-              comes next. Choose your temple and sign in.
-            </p>
             {loading ? (
-              <div className="mt-5 space-y-3" aria-label="Loading temples">
-                <Skeleton className="h-16 w-full" />
-                <Skeleton className="h-16 w-full" />
+              <div className="space-y-3" aria-label="Loading temples">
+                <Skeleton className="h-40 w-full rounded-[28px]" />
+                <Skeleton className="h-14 w-full rounded-2xl" />
               </div>
             ) : priests.length === 0 ? (
-              <p className="mt-5 rounded-3xl bg-[var(--surface)] p-4 text-sm leading-relaxed text-[var(--dim)] shadow-sm">
-                No temple has been set up on this app yet. Set up the first one below; it takes a minute.
-              </p>
+              <div className="rounded-[28px] bg-[var(--surface)] p-5 shadow-sm">
+                <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--accent)] text-[var(--gold-soft)]">
+                  <Ic name="landmark" size={22} />
+                </span>
+                <p className="mt-4 font-display text-[19px] leading-snug text-[var(--text)]">No temple here yet</p>
+                <p className="mt-1.5 text-sm leading-relaxed text-[var(--dim)]">
+                  The first Babalawo sets up his temple in about a minute. His clients, sittings and
+                  payments will live in it, and only he holds the PIN.
+                </p>
+              </div>
             ) : (
               <div
                 ref={listRef}
-                className={`mt-5 rounded-3xl transition-shadow ${flash ? "ring-2 ring-[var(--gold)] ring-offset-2 ring-offset-[var(--bg)]" : ""}`}
+                className={`rounded-3xl transition-shadow ${flash ? "ring-2 ring-[var(--gold)] ring-offset-2 ring-offset-[var(--bg)]" : ""}`}
               >
-                <p className="font-display text-[17px] text-[var(--text)]">Sign in</p>
+                <p className="font-display text-[19px] text-[var(--text)]">Sign in</p>
                 <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">
                   Returning Babalawo, choose your temple and enter its PIN.
                 </p>
@@ -5320,12 +5323,15 @@ function AuthScreen({
                 </button>
               </div>
             ) : (
-              <div className="mt-6">
+              <div className="mt-5">
                 <GoldButton onClick={onSetup}>
                   <Ic name="plus" size={19} /> I am a Babalawo, set up my temple
                 </GoldButton>
               </div>
             )}
+            <p className="mt-auto px-2 pb-2 pt-10 text-center text-[12.5px] leading-relaxed text-[var(--dim)]">
+              For Babalawos only. A client reaches his record only through the link his Babalawo shares with him.
+            </p>
           </>
         )}
       </div>

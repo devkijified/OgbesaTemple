@@ -5193,6 +5193,21 @@ function AuthScreen({
   const [selected, setSelected] = useState<Priest | null>(null);
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const [flash, setFlash] = useState(false);
+
+  const goToSignIn = () => {
+    if (priests.length === 1) {
+      const only = priests[0];
+      if (only) {
+        setSelected(only);
+        return;
+      }
+    }
+    listRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    setFlash(true);
+    window.setTimeout(() => setFlash(false), 1600);
+  };
 
   return (
     <div className="screen-in flex min-h-full flex-col">
@@ -5253,7 +5268,15 @@ function AuthScreen({
                 No temple has been set up on this app yet. Set up the first one below; it takes a minute.
               </p>
             ) : (
-              <div className="mt-5 space-y-2.5">
+              <div
+                ref={listRef}
+                className={`mt-5 rounded-3xl transition-shadow ${flash ? "ring-2 ring-[var(--gold)] ring-offset-2 ring-offset-[var(--bg)]" : ""}`}
+              >
+                <p className="font-display text-[17px] text-[var(--text)]">Sign in</p>
+                <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">
+                  Returning Babalawo, choose your temple and enter its PIN.
+                </p>
+                <div className="mt-3 space-y-2.5">
                 {priests.map((p) => (
                   <button
                     key={p.id}
@@ -5280,13 +5303,29 @@ function AuthScreen({
                     )}
                   </button>
                 ))}
+                </div>
               </div>
             )}
-            <div className="mt-6">
-              <GoldButton onClick={onSetup}>
-                <Ic name="plus" size={19} /> I am a Babalawo, set up my temple
-              </GoldButton>
-            </div>
+            {!loading && priests.length > 0 ? (
+              <div className="mt-6">
+                <GoldButton onClick={goToSignIn}>
+                  <Ic name="key" size={19} /> Sign in to my temple
+                </GoldButton>
+                <button
+                  type="button"
+                  onClick={onSetup}
+                  className="mt-2 flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[var(--surface)] font-display text-[15px] text-[var(--text)] shadow-sm transition active:scale-[0.99]"
+                >
+                  <Ic name="plus" size={18} /> I am a Babalawo, set up my temple
+                </button>
+              </div>
+            ) : (
+              <div className="mt-6">
+                <GoldButton onClick={onSetup}>
+                  <Ic name="plus" size={19} /> I am a Babalawo, set up my temple
+                </GoldButton>
+              </div>
+            )}
           </>
         )}
       </div>

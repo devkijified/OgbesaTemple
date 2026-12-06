@@ -5147,11 +5147,13 @@ function InstallPrompt({ signedIn }: { signedIn: boolean }) {
   const [open, setOpen] = useState(false);
   const [standalone, setStandalone] = useState(true);
   const [ios, setIos] = useState(false);
+  const [android, setAndroid] = useState(false);
   const autoShown = useRef(false);
 
   useEffect(() => {
     setStandalone(isStandalone());
     setIos(isIos());
+    setAndroid(/android/i.test(window.navigator.userAgent));
     const onBip = (e: Event) => {
       e.preventDefault();
       setDeferred(e as BeforeInstallPromptEvent);
@@ -5174,13 +5176,13 @@ function InstallPrompt({ signedIn }: { signedIn: boolean }) {
 
   useEffect(() => {
     if (!signedIn || standalone || autoShown.current) return;
-    if (!deferred && !ios) return;
+    if (!deferred && !ios && !android) return;
     const dismissedAt = Number(window.localStorage.getItem(INSTALL_DISMISS_KEY) ?? 0);
     if (Date.now() - dismissedAt < 30 * 24 * 60 * 60 * 1000) return;
     autoShown.current = true;
     const t = window.setTimeout(() => setOpen(true), 1400);
     return () => window.clearTimeout(t);
-  }, [signedIn, standalone, deferred, ios]);
+  }, [signedIn, standalone, deferred, ios, android]);
 
   if (standalone || !open) return null;
 
@@ -5202,7 +5204,7 @@ function InstallPrompt({ signedIn }: { signedIn: boolean }) {
   };
 
   return (
-    <div className="absolute inset-0 z-40 flex items-end bg-[#141b31]/55" role="dialog" aria-label="Add Babalawo to your home screen">
+    <div className="absolute inset-0 z-[80] flex items-end bg-[#141b31]/55" role="dialog" aria-label="Add Babalawo to your home screen">
       <div className="sheet-up w-full rounded-t-[28px] bg-[var(--bg)] px-5 pb-8 pt-5 shadow-2xl">
         <div className="flex items-center gap-3.5">
           <img src="/assets/icon.webp" alt="" className="h-14 w-14 rounded-2xl shadow-sm" />
@@ -5213,13 +5215,20 @@ function InstallPrompt({ signedIn }: { signedIn: boolean }) {
             </p>
           </div>
         </div>
-        {ios ? (
+        {ios || !deferred ? (
           <div className="mt-5 space-y-3">
-            {[
-              "Tap the Share button in Safari's bar, the square with an arrow rising out of it.",
-              "Scroll down and tap \u201CAdd to Home Screen\u201D.",
-              "Tap \u201CAdd\u201D, then open Babalawo from its new icon.",
-            ].map((step, i) => (
+            {(ios
+              ? [
+                  "Tap the Share button in Safari's bar, the square with an arrow rising out of it.",
+                  "Scroll down and tap \u201CAdd to Home Screen\u201D.",
+                  "Tap \u201CAdd\u201D, then open Babalawo from its new icon.",
+                ]
+              : [
+                  "Tap the menu button in your browser's top corner.",
+                  "Tap \u201CInstall app\u201D or \u201CAdd to Home screen\u201D.",
+                  "Tap \u201CInstall\u201D, then open Babalawo from its new icon.",
+                ]
+            ).map((step, i) => (
               <p key={i} className="flex gap-3 text-[15px] leading-relaxed text-[var(--text)]">
                 <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] font-display text-[13px]" style={{ color: "var(--gold-soft)" }}>
                   {i + 1}

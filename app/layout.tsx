@@ -6,7 +6,16 @@ export const metadata: Metadata = {
   title: "Babalawo",
   description:
     "A Babalawo's own record house: client files, idafa sessions, payments, invoices and a workspace, with a passcode each client uses to track their own progress.",
-  icons: { icon: "/assets/icon.webp" },
+  manifest: "/manifest.webmanifest",
+  icons: {
+    icon: "/assets/icon.webp",
+    apple: "/icons/apple-180.png",
+  },
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "black-translucent",
+    title: "Babalawo",
+  },
 };
 
 export const viewport: Viewport = {
@@ -15,6 +24,7 @@ export const viewport: Viewport = {
   viewportFit: "cover",
   userScalable: false,
   colorScheme: "light dark",
+  themeColor: "#141b31",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

@@ -5118,6 +5118,138 @@ function InvoiceForm({ client, onDone }: { client: Client; onDone: (invoice: Inv
   );
 }
 
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
+}
+
+function isStandalone(): boolean {
+  if (typeof window === "undefined") return false;
+  return (
+    window.matchMedia("(display-mode: standalone)").matches ||
+    (window.navigator as { standalone?: boolean }).standalone === true
+  );
+}
+
+function isIos(): boolean {
+  if (typeof window === "undefined") return false;
+  return (
+    /iphone|ipad|ipod/i.test(window.navigator.userAgent) ||
+    (window.navigator.platform === "MacIntel" && window.navigator.maxTouchPoints > 1)
+  );
+}
+
+const INSTALL_DISMISS_KEY = "babalawo-install-dismissed-at";
+const INSTALL_OPEN_EVENT = "babalawo:open-install";
+
+function InstallPrompt({ signedIn }: { signedIn: boolean }) {
+  const [deferred, setDeferred] = useState<BeforeInstallPromptEvent | null>(null);
+  const [open, setOpen] = useState(false);
+  const [standalone, setStandalone] = useState(true);
+  const [ios, setIos] = useState(false);
+  const autoShown = useRef(false);
+
+  useEffect(() => {
+    setStandalone(isStandalone());
+    setIos(isIos());
+    const onBip = (e: Event) => {
+      e.preventDefault();
+      setDeferred(e as BeforeInstallPromptEvent);
+    };
+    const onInstalled = () => {
+      setDeferred(null);
+      setOpen(false);
+      setStandalone(true);
+    };
+    const onOpen = () => setOpen(true);
+    window.addEventListener("beforeinstallprompt", onBip);
+    window.addEventListener("appinstalled", onInstalled);
+    window.addEventListener(INSTALL_OPEN_EVENT, onOpen);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", onBip);
+      window.removeEventListener("appinstalled", onInstalled);
+      window.removeEventListener(INSTALL_OPEN_EVENT, onOpen);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!signedIn || standalone || autoShown.current) return;
+    if (!deferred && !ios) return;
+    const dismissedAt = Number(window.localStorage.getItem(INSTALL_DISMISS_KEY) ?? 0);
+    if (Date.now() - dismissedAt < 30 * 24 * 60 * 60 * 1000) return;
+    autoShown.current = true;
+    const t = window.setTimeout(() => setOpen(true), 1400);
+    return () => window.clearTimeout(t);
+  }, [signedIn, standalone, deferred, ios]);
+
+  if (standalone || !open) return null;
+
+  const dismiss = () => {
+    window.localStorage.setItem(INSTALL_DISMISS_KEY, String(Date.now()));
+    setOpen(false);
+  };
+
+  const installAndroid = async () => {
+    if (!deferred) return;
+    await deferred.prompt();
+    const choice = await deferred.userChoice;
+    if (choice.outcome === "accepted") {
+      setDeferred(null);
+      setOpen(false);
+    } else {
+      dismiss();
+    }
+  };
+
+  return (
+    <div className="absolute inset-0 z-40 flex items-end bg-[#141b31]/55" role="dialog" aria-label="Add Babalawo to your home screen">
+      <div className="sheet-up w-full rounded-t-[28px] bg-[var(--bg)] px-5 pb-8 pt-5 shadow-2xl">
+        <div className="flex items-center gap-3.5">
+          <img src="/assets/icon.webp" alt="" className="h-14 w-14 rounded-2xl shadow-sm" />
+          <div className="min-w-0">
+            <p className="font-display text-[18px] leading-snug text-[var(--text)]">Babalawo on your home screen</p>
+            <p className="mt-0.5 text-sm leading-relaxed text-[var(--dim)]">
+              One tap to open your temple, and notifications can reach this phone.
+            </p>
+          </div>
+        </div>
+        {ios ? (
+          <div className="mt-5 space-y-3">
+            {[
+              "Tap the Share button in Safari's bar, the square with an arrow rising out of it.",
+              "Scroll down and tap \u201CAdd to Home Screen\u201D.",
+              "Tap \u201CAdd\u201D, then open Babalawo from its new icon.",
+            ].map((step, i) => (
+              <p key={i} className="flex gap-3 text-[15px] leading-relaxed text-[var(--text)]">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] font-display text-[13px]" style={{ color: "var(--gold-soft)" }}>
+                  {i + 1}
+                </span>
+                {step}
+              </p>
+            ))}
+            <div className="pt-2">
+              <GoldButton onClick={dismiss}>Done</GoldButton>
+            </div>
+          </div>
+        ) : (
+          <div className="mt-5">
+            <GoldButton onClick={() => void installAndroid()}>
+              <Ic name="plus" size={19} /> Add to home screen
+            </GoldButton>
+            <button
+              type="button"
+              onClick={dismiss}
+              className="mt-2 flex min-h-11 w-full items-center justify-center text-sm font-semibold text-[var(--dim)]"
+            >
+              Not now
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function urlBase64ToUint8Array(base64: string): Uint8Array {
   const padding = "=".repeat((4 - (base64.length % 4)) % 4);
   const raw = atob((base64 + padding).replace(/-/g, "+").replace(/_/g, "/"));
@@ -5127,11 +5259,15 @@ function urlBase64ToUint8Array(base64: string): Uint8Array {
 }
 
 function PushSettings() {
-  const [state, setState] = useState<"unknown" | "off" | "on" | "denied" | "unsupported">("unknown");
+  const [state, setState] = useState<"unknown" | "off" | "on" | "denied" | "unsupported" | "needsInstall">("unknown");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
 
   const refresh = async () => {
+    if (isIos() && !isStandalone()) {
+      setState("needsInstall");
+      return;
+    }
     if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
       setState("unsupported");
       return;
@@ -5234,7 +5370,21 @@ function PushSettings() {
         </p>
       ) : null}
       <div className="mt-3">
-        {state === "unsupported" ? (
+        {state === "needsInstall" ? (
+          <div>
+            <p className="text-sm leading-relaxed text-[var(--dim)]">
+              On iPhone, notifications live in the installed app. First add Babalawo to your home screen,
+              then open it from its icon and turn this on.
+            </p>
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new Event(INSTALL_OPEN_EVENT))}
+              className="mt-3 flex min-h-12 w-full items-center justify-center rounded-2xl bg-[var(--surface-2)] font-display text-[15px] text-[var(--text)]"
+            >
+              Show me how to add it
+            </button>
+          </div>
+        ) : state === "unsupported" ? (
           <p className="text-sm leading-relaxed text-[var(--dim)]">
             This browser cannot take notifications. On a phone, open Babalawo from the installed app.
           </p>
@@ -5272,6 +5422,29 @@ function PushSettings() {
           </button>
         )}
       </div>
+    </div>
+  );
+}
+
+function InstallSettingsRow() {
+  const [standalone, setStandalone] = useState(true);
+  useEffect(() => {
+    setStandalone(isStandalone());
+  }, []);
+  if (standalone) return null;
+  return (
+    <div className="mt-7 border-t border-[var(--border)] pt-5">
+      <p className="font-display text-[15px] text-[var(--text)]">Babalawo on your home screen</p>
+      <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">
+        Keep your temple one tap away, like a native app.
+      </p>
+      <button
+        type="button"
+        onClick={() => window.dispatchEvent(new Event(INSTALL_OPEN_EVENT))}
+        className="mt-3 flex min-h-12 w-full items-center justify-center rounded-2xl bg-[var(--surface-2)] font-display text-[15px] text-[var(--text)]"
+      >
+        Add to home screen
+      </button>
     </div>
   );
 }
@@ -5393,6 +5566,8 @@ function SettingsForm({ priest, onDone }: { priest: Priest; onDone: () => void }
       <GoldButton onClick={() => save.mutate()} disabled={save.isPending}>
         {save.isPending ? "Saving…" : "Save settings"}
       </GoldButton>
+
+      <InstallSettingsRow />
 
       <PushSettings />
 
@@ -6076,6 +6251,8 @@ export function App() {
       style={{ backgroundImage: `url(${adireArt})`, backgroundSize: "cover", backgroundPosition: "center" }}
     >
       <div className="relative flex h-dvh w-full max-w-[430px] flex-col overflow-hidden bg-[var(--bg)] shadow-2xl sm:h-[min(932px,calc(100dvh-3rem))] sm:rounded-[36px] sm:border sm:border-black/40">
+        <InstallPrompt signedIn={!!priest} />
+
         {!splashGone ? (
           <div
             className={`absolute inset-0 z-50 flex flex-col items-center justify-center overflow-hidden bg-[#141b31] transition-all duration-[430ms] ease-out ${splashOut ? "pointer-events-none scale-[1.03] opacity-0" : "opacity-100"}`}

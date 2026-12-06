@@ -5608,7 +5608,8 @@ function trackCodeFromHash(): { isTrack: boolean; code: string } {
 
 export function App() {
   const queryClient = useQueryClient();
-  const [showSplash, setShowSplash] = useState(true);
+  const [splashOut, setSplashOut] = useState(false);
+  const [splashGone, setSplashGone] = useState(false);
   const [tab, setTab] = useState<Tab>("home");
   const [view, setView] = useState<View>(() =>
     trackCodeFromHash().isTrack ? { name: "track" } : { name: "main" },
@@ -5624,8 +5625,12 @@ export function App() {
   const pullStart = useRef<number | null>(null);
 
   useEffect(() => {
-    const t = window.setTimeout(() => setShowSplash(false), 1150);
-    return () => window.clearTimeout(t);
+    const t1 = window.setTimeout(() => setSplashOut(true), 1750);
+    const t2 = window.setTimeout(() => setSplashGone(true), 2180);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
   }, []);
 
   const priestsQuery = useQuery({
@@ -5766,15 +5771,25 @@ export function App() {
       style={{ backgroundImage: `url(${adireArt})`, backgroundSize: "cover", backgroundPosition: "center" }}
     >
       <div className="relative flex h-dvh w-full max-w-[430px] flex-col overflow-hidden bg-[var(--bg)] shadow-2xl sm:h-[min(932px,calc(100dvh-3rem))] sm:rounded-[36px] sm:border sm:border-black/40">
-        {showSplash ? (
-          <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-[#141b31]" aria-hidden="true">
-            <img src={heroArt} alt="" className="absolute inset-0 h-full w-full object-cover opacity-45" />
+        {!splashGone ? (
+          <div
+            className={`absolute inset-0 z-50 flex flex-col items-center justify-center overflow-hidden bg-[#141b31] transition-all duration-[430ms] ease-out ${splashOut ? "pointer-events-none scale-[1.03] opacity-0" : "opacity-100"}`}
+            aria-hidden="true"
+          >
+            <img src={heroArt} alt="" className="splash-bg absolute inset-0 h-full w-full object-cover opacity-45" />
             <div className="relative flex flex-col items-center px-8 text-center">
-              <img src={adireArt} alt="" className="mb-5 h-14 w-14 rounded-full border-2 border-[var(--gold)] object-cover" />
-              <p className="font-display text-[30px] leading-tight text-white" style={{ color: "var(--surface)" }}>
+              <div className="splash-mark relative mb-6 flex h-[92px] w-[92px] items-center justify-center">
+                <span className="splash-glow absolute inset-2 rounded-full" />
+                <svg className="absolute inset-0 h-full w-full -rotate-90" viewBox="0 0 84 84" fill="none">
+                  <circle cx="42" cy="42" r="40" stroke="rgba(201,150,46,0.25)" strokeWidth="2" />
+                  <circle cx="42" cy="42" r="40" stroke="var(--gold)" strokeWidth="2" strokeLinecap="round" className="splash-ring" />
+                </svg>
+                <img src={adireArt} alt="" className="h-16 w-16 rounded-full object-cover" />
+              </div>
+              <p className="splash-word font-display text-[32px] leading-tight" style={{ color: "var(--surface)", animationDelay: "0.45s" }}>
                 Babalawo
               </p>
-              <p className="font-yoruba mt-1 text-sm italic" style={{ color: "var(--gold-soft)" }}>
+              <p className="splash-word font-yoruba mt-1.5 text-sm italic" style={{ color: "var(--gold-soft)", animationDelay: "0.68s" }}>
                 Ilé ìwé iṣẹ́ àwọn awo
               </p>
             </div>

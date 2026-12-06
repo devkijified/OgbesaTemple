@@ -4274,6 +4274,11 @@ function ClientDetailScreen({
           <InfoRow label="WhatsApp" value={client.whatsapp} />
           <InfoRow label="File opened" value={fmtDate(client.createdAt.slice(0, 10))} />
         </div>
+        {client.intakeFilledAt ? (
+          <p className="mt-2.5 px-1 text-[13px] font-medium leading-relaxed text-[var(--dim)]">
+            This client filled their own form on {fmtDate(client.intakeFilledAt.slice(0, 10))}.
+          </p>
+        ) : null}
 
         <button
           type="button"
@@ -4570,10 +4575,87 @@ function ClientDetailScreen({
 
 /* ---------------- client tracking ---------------- */
 
+function IntakeForm({
+  passcode,
+  result,
+  onDone,
+  onBack,
+}: {
+  passcode: string;
+  result: TrackResult;
+  onDone: () => void;
+  onBack: () => void;
+}) {
+  const [fullName, setFullName] = useState(result.fullName);
+  const [motherName, setMotherName] = useState(result.motherName);
+  const [dob, setDob] = useState(result.dob);
+  const [occupation, setOccupation] = useState(result.occupation);
+  const [location, setLocation] = useState(result.location);
+  const [whatsapp, setWhatsapp] = useState(result.whatsapp);
+  const [error, setError] = useState("");
+
+  const submit = useMutation({
+    mutationFn: async () =>
+      api.submitIntake({ passcode, fullName, motherName, dob, occupation, location, whatsapp }),
+    onSuccess: (r) => {
+      if (!r.ok) {
+        setError(r.message);
+        return;
+      }
+      onDone();
+    },
+    onError: (e) => setError(e instanceof Error ? e.message : "Could not send the form. Try again."),
+  });
+
+  return (
+    <div className="screen-in px-4 pb-8 pt-5">
+      <button
+        type="button"
+        onClick={onBack}
+        className="mb-3 flex min-h-11 items-center gap-1 text-sm font-semibold text-[var(--terra)]"
+      >
+        <Ic name="back" size={18} /> Back to my record
+      </button>
+      <h1 className="font-display text-[22px] text-[var(--text)]">Fill your file</h1>
+      <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">
+        {result.priestTitle} {result.priestName} of {result.templeName} keeps a file for you, like a hospital
+        file. Fill what you can; it goes only to your Babalawo.
+      </p>
+      <form
+        className="mt-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (fullName.trim() === "") {
+            setError("Write your full name.");
+            return;
+          }
+          setError("");
+          submit.mutate();
+        }}
+      >
+        <FieldError message={error} />
+        <TextField label="Full name" value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Your full name" autoFocus />
+        <TextField label="Mother's name" value={motherName} onChange={(e) => setMotherName(e.target.value)} placeholder="Your mother's name" />
+        <TextField label="Date of birth" value={dob} onChange={(e) => setDob(e.target.value)} type="date" />
+        <TextField label="Occupation" value={occupation} onChange={(e) => setOccupation(e.target.value)} placeholder="What work do you do?" />
+        <TextField label="Location" value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Where do you live?" />
+        <TextField label="WhatsApp number" value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} placeholder="Your WhatsApp number" inputMode="tel" />
+        <div className="mt-4">
+          <GoldButton type="submit" disabled={submit.isPending}>
+            {submit.isPending ? "Sending…" : "Send to my Babalawo"}
+          </GoldButton>
+        </div>
+      </form>
+    </div>
+  );
+}
+
 function TrackScreen({ initialCode = "" }: { initialCode?: string }) {
   const [code, setCode] = useState(initialCode);
   const [error, setError] = useState("");
   const [result, setResult] = useState<TrackResult | null>(null);
+  const [showIntake, setShowIntake] = useState(false);
+  const [intakeThanks, setIntakeThanks] = useState(false);
 
   const lookup = useMutation({
     mutationFn: async (passcode: string) => api.trackByPasscode({ passcode }),
@@ -4597,6 +4679,21 @@ function TrackScreen({ initialCode = "" }: { initialCode?: string }) {
       lookupMutate(initialCode);
     }
   }, [initialCode, lookupMutate]);
+
+  if (result && showIntake) {
+    return (
+      <IntakeForm
+        passcode={code || initialCode}
+        result={result}
+        onBack={() => setShowIntake(false)}
+        onDone={() => {
+          setShowIntake(false);
+          setIntakeThanks(true);
+          lookupMutate(code || initialCode);
+        }}
+      />
+    );
+  }
 
   if (result) {
     const balance = Math.max(0, result.totalCharged - result.totalPaid);
@@ -4623,6 +4720,33 @@ function TrackScreen({ initialCode = "" }: { initialCode?: string }) {
               <span className="font-yoruba text-[15px] font-semibold text-[var(--accent)]">{result.oduName}</span>
             ) : null}
           </div>
+
+          {intakeThanks ? (
+            <p className="mt-4 rounded-3xl bg-[var(--surface)] px-4 py-3.5 text-sm font-medium leading-relaxed text-[var(--text)] shadow-sm" role="status">
+              Thank you. Your Babalawo now has your file.
+            </p>
+          ) : null}
+
+          {result.intakeEnabled && !result.intakeFilled ? (
+            <div className="mt-4 rounded-3xl bg-[var(--surface)] p-4 shadow-sm">
+              <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-[var(--dim)]">
+                <Ic name="edit" size={15} /> Your file
+              </p>
+              <p className="mt-1 font-display text-[16px] leading-snug text-[var(--text)]">
+                Your Babalawo needs your details
+              </p>
+              <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">
+                Fill this short form once, so your file is complete. It goes only to {result.templeName}.
+              </p>
+              <button
+                type="button"
+                onClick={() => setShowIntake(true)}
+                className="mt-3 flex min-h-12 w-full items-center justify-center rounded-2xl bg-[var(--gold)] font-display text-[15px] text-[#241a05] transition active:scale-[0.99]"
+              >
+                Fill my form
+              </button>
+            </div>
+          ) : null}
 
           <div className="mt-4 rounded-3xl p-4 shadow-sm" style={{ background: "var(--teal)" }}>
             <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide" style={{ color: "#bfe3da" }}>
@@ -4994,6 +5118,164 @@ function InvoiceForm({ client, onDone }: { client: Client; onDone: (invoice: Inv
   );
 }
 
+function urlBase64ToUint8Array(base64: string): Uint8Array {
+  const padding = "=".repeat((4 - (base64.length % 4)) % 4);
+  const raw = atob((base64 + padding).replace(/-/g, "+").replace(/_/g, "/"));
+  const out = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+  return out;
+}
+
+function PushSettings() {
+  const [state, setState] = useState<"unknown" | "off" | "on" | "denied" | "unsupported">("unknown");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+
+  const refresh = async () => {
+    if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
+      setState("unsupported");
+      return;
+    }
+    if (Notification.permission === "denied") {
+      setState("denied");
+      return;
+    }
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription();
+    setState(sub ? "on" : "off");
+  };
+
+  useEffect(() => {
+    void refresh();
+  }, []);
+
+  const token = () => window.localStorage.getItem("ogbesa-priest-token") ?? "";
+
+  const turnOn = async () => {
+    setBusy(true);
+    setMsg("");
+    try {
+      const perm = await Notification.requestPermission();
+      if (perm !== "granted") {
+        setState("denied");
+        return;
+      }
+      const { publicKey } = await api.getPushPublicKey({});
+      if (!publicKey) throw new Error("Notifications are not ready yet. Try again later.");
+      const reg = await navigator.serviceWorker.ready;
+      const sub =
+        (await reg.pushManager.getSubscription()) ??
+        (await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(publicKey) as BufferSource,
+        }));
+      const json = sub.toJSON();
+      await api.savePushSubscription({
+        token: token(),
+        endpoint: sub.endpoint,
+        p256dh: json.keys?.p256dh ?? "",
+        auth: json.keys?.auth ?? "",
+      });
+      setState("on");
+      setMsg("This phone will now receive your temple's notifications.");
+    } catch {
+      setMsg("This phone could not be set for notifications. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const turnOff = async () => {
+    setBusy(true);
+    setMsg("");
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.getSubscription();
+      if (sub) {
+        await api.removePushSubscription({ token: token(), endpoint: sub.endpoint });
+        await sub.unsubscribe();
+      }
+      setState("off");
+      setMsg("Notifications are off on this phone.");
+    } catch {
+      setMsg("Could not turn notifications off. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const test = async () => {
+    setBusy(true);
+    setMsg("");
+    try {
+      const r = await api.sendTestPush({ token: token() });
+      setMsg(
+        r.sent > 0
+          ? "A test notification was sent to this phone. Look for it in your notifications."
+          : "The test could not be delivered. Check this phone's notification settings.",
+      );
+    } catch {
+      setMsg("The test could not be sent. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="mt-7 border-t border-[var(--border)] pt-5">
+      <p className="font-display text-[15px] text-[var(--text)]">Notifications on this phone</p>
+      <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">
+        Get a quiet word on this phone when a client fills their form. Nothing about a client is ever in the
+        notification itself.
+      </p>
+      {msg ? (
+        <p className="mt-2 rounded-2xl bg-[var(--surface-2)] px-3.5 py-2.5 text-sm font-medium text-[var(--text)]" role="status">
+          {msg}
+        </p>
+      ) : null}
+      <div className="mt-3">
+        {state === "unsupported" ? (
+          <p className="text-sm leading-relaxed text-[var(--dim)]">
+            This browser cannot take notifications. On a phone, open Babalawo from the installed app.
+          </p>
+        ) : state === "denied" ? (
+          <p className="text-sm leading-relaxed text-[var(--dim)]">
+            Notifications are blocked for Babalawo in this browser's settings. Allow them there, then come back.
+          </p>
+        ) : state === "on" ? (
+          <div className="flex gap-2">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void test()}
+              className="flex min-h-12 flex-1 items-center justify-center rounded-2xl bg-[var(--surface-2)] font-display text-[15px] text-[var(--text)] disabled:opacity-50"
+            >
+              Send a test
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void turnOff()}
+              className="flex min-h-12 flex-1 items-center justify-center rounded-2xl bg-[var(--surface-2)] font-display text-[15px] text-[var(--text)] disabled:opacity-50"
+            >
+              Turn off
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            disabled={busy || state === "unknown"}
+            onClick={() => void turnOn()}
+            className="flex min-h-12 w-full items-center justify-center rounded-2xl bg-[var(--surface-2)] font-display text-[15px] text-[var(--text)] disabled:opacity-50"
+          >
+            {busy ? "Setting up…" : "Turn on notifications on this phone"}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function SettingsForm({ priest, onDone }: { priest: Priest; onDone: () => void }) {
   const queryClient = useQueryClient();
   const [error, setError] = useState("");
@@ -5001,6 +5283,7 @@ function SettingsForm({ priest, onDone }: { priest: Priest; onDone: () => void }
     priest.defaultCharges.map((d) => ({ title: d.title, amount: String(d.amount) })),
   );
   const [trackShowMoney, setTrackShowMoney] = useState(priest.trackShowMoney);
+  const [intakeEnabled, setIntakeEnabled] = useState(priest.intakeEnabled);
   const [currentPin, setCurrentPin] = useState("");
   const [newPin, setNewPin] = useState("");
   const [pinMsg, setPinMsg] = useState("");
@@ -5013,6 +5296,7 @@ function SettingsForm({ priest, onDone }: { priest: Priest; onDone: () => void }
           .filter((r) => r.title.trim() !== "")
           .map((r) => ({ title: r.title.trim(), amount: Number.parseInt(r.amount, 10) || 0 })),
         trackShowMoney,
+        intakeEnabled,
       }),
     onSuccess: () => {
       void queryClient.invalidateQueries();
@@ -5093,9 +5377,24 @@ function SettingsForm({ priest, onDone }: { priest: Priest; onDone: () => void }
         </span>
       </label>
 
+      <label className="mb-5 flex min-h-11 cursor-pointer items-center gap-3 rounded-2xl bg-[var(--surface-2)] px-4 py-3">
+        <input
+          type="checkbox"
+          checked={intakeEnabled}
+          onChange={(e) => setIntakeEnabled(e.target.checked)}
+          className="h-5 w-5 accent-[#c9962e]"
+          aria-label="Let a new client fill their own form"
+        />
+        <span className="text-sm font-medium text-[var(--text)]">
+          Let a new client fill their own form from their tracking link
+        </span>
+      </label>
+
       <GoldButton onClick={() => save.mutate()} disabled={save.isPending}>
         {save.isPending ? "Saving…" : "Save settings"}
       </GoldButton>
+
+      <PushSettings />
 
       <div className="mt-7 border-t border-[var(--border)] pt-5">
         <p className="font-display text-[15px] text-[var(--text)]">Change your sign-in PIN</p>
@@ -5625,6 +5924,12 @@ export function App() {
   const pullStart = useRef<number | null>(null);
 
   useEffect(() => {
+    if ("serviceWorker" in navigator) {
+      void navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+    }
+  }, []);
+
+  useEffect(() => {
     const t1 = window.setTimeout(() => setSplashOut(true), 1750);
     const t2 = window.setTimeout(() => setSplashGone(true), 2180);
     return () => {
@@ -5776,7 +6081,6 @@ export function App() {
             className={`absolute inset-0 z-50 flex flex-col items-center justify-center overflow-hidden bg-[#141b31] transition-all duration-[430ms] ease-out ${splashOut ? "pointer-events-none scale-[1.03] opacity-0" : "opacity-100"}`}
             aria-hidden="true"
           >
-            <img src={heroArt} alt="" className="splash-bg absolute inset-0 h-full w-full object-cover opacity-45" />
             <div className="relative flex flex-col items-center px-8 text-center">
               <div className="splash-mark relative mb-6 flex h-[92px] w-[92px] items-center justify-center">
                 <span className="splash-glow absolute inset-2 rounded-full" />

@@ -40,6 +40,7 @@ interface PriestRow {
   pin_hash: string;
   default_charges: unknown;
   track_show_money: boolean;
+  intake_enabled: boolean;
   created_at: string;
 }
 
@@ -60,6 +61,7 @@ interface ClientRow {
   next_step_date: string;
   total_fee: number;
   notes: string;
+  intake_filled_at: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -165,6 +167,7 @@ export interface PriestOut {
   hasPin: boolean;
   defaultCharges: DefaultCharge[];
   trackShowMoney: boolean;
+  intakeEnabled: boolean;
   createdAt: string;
 }
 
@@ -187,7 +190,8 @@ export interface ClientOut {
   totalCharged: number;
   totalPaid: number;
   sessionCount: number;
-  notes: string;
+  intakeFilledAt: string;
+    notes: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -317,6 +321,7 @@ function priestDto(r: PriestRow): PriestOut {
     hasPin: r.pin_hash !== "",
     defaultCharges: parseDefaultCharges(r.default_charges),
     trackShowMoney: r.track_show_money === true,
+    intakeEnabled: r.intake_enabled !== false,
     createdAt: r.created_at,
   };
 }
@@ -347,6 +352,7 @@ function clientDto(
     totalPaid,
     sessionCount,
     notes: r.notes,
+    intakeFilledAt: r.intake_filled_at ?? "",
     createdAt: r.created_at,
     updatedAt: r.updated_at,
   };
@@ -558,6 +564,73 @@ async function requireOwner(token: string): Promise<void> {
   }
 }
 
+async function priestFromToken(token: string): Promise<PriestRow> {
+  const { data } = await supabaseAdmin()
+    .from("auth_tokens")
+    .select("*")
+    .eq("token", str(token, 100))
+    .maybeSingle();
+  const row = data as { role?: string; priest_id?: number | null } | null;
+  if (!row || row.role !== "priest" || row.priest_id == null) {
+    throw new Error("Sign in again to use this.");
+  }
+  const priest = await getPriest(row.priest_id);
+  if (!priest) throw new Error("Temple not found.");
+  return priest;
+}
+
+interface VapidKeys {
+  publicKey: string;
+  privateKey: string;
+  subject: string;
+}
+
+async function getVapidKeys(): Promise<VapidKeys | null> {
+  const { data } = await supabaseAdmin()
+    .from("app_secrets")
+    .select("key, value")
+    .in("key", ["vapid_public", "vapid_private", "vapid_subject"]);
+  const map = new Map<string, string>(
+    ((data ?? []) as { key: string; value: string }[]).map((r) => [r.key, r.value]),
+  );
+  const publicKey = map.get("vapid_public") ?? "";
+  const privateKey = map.get("vapid_private") ?? "";
+  if (!publicKey || !privateKey) return null;
+  return { publicKey, privateKey, subject: map.get("vapid_subject") || "https://babalawo.netlify.app" };
+}
+
+async function sendPushToPriest(
+  priestId: number,
+  payload: { title: string; body: string; url: string },
+): Promise<{ sent: number; failed: number }> {
+  const keys = await getVapidKeys();
+  if (!keys) return { sent: 0, failed: 0 };
+  const db = supabaseAdmin();
+  const { data } = await db.from("push_subscriptions").select("*").eq("priest_id", priestId);
+  const subs = (data ?? []) as { id: number; endpoint: string; p256dh: string; auth: string }[];
+  if (subs.length === 0) return { sent: 0, failed: 0 };
+  const webpush = (await import("web-push")).default;
+  webpush.setVapidDetails(keys.subject, keys.publicKey, keys.privateKey);
+  let sent = 0;
+  let failed = 0;
+  for (const s of subs) {
+    try {
+      await webpush.sendNotification(
+        { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
+        JSON.stringify(payload),
+      );
+      sent++;
+    } catch (e) {
+      failed++;
+      const code = (e as { statusCode?: number }).statusCode;
+      if (code === 404 || code === 410) {
+        await db.from("push_subscriptions").delete().eq("id", s.id);
+      }
+    }
+  }
+  return { sent, failed };
+}
+
 async function getPriest(priestId: number): Promise<PriestRow | null> {
   const { data } = await supabaseAdmin()
     .from("priests")
@@ -654,6 +727,7 @@ export interface Actions {
     priestId: number;
     defaultCharges: DefaultCharge[];
     trackShowMoney: boolean;
+    intakeEnabled: boolean;
   }) => Promise<{ priest: PriestOut }>;
   changePriestPin: (args: {
     priestId: number;
@@ -889,7 +963,32 @@ export interface Actions {
     sessions: SessionOut[];
     payments: PaymentOut[];
     invoices: InvoiceOut[];
+    intakeEnabled: boolean;
+    intakeFilled: boolean;
+    motherName: string;
+    dob: string;
+    occupation: string;
+    location: string;
+    whatsapp: string;
   }>;
+  submitIntake: (args: {
+    passcode: string;
+    fullName: string;
+    motherName: string;
+    dob: string;
+    occupation: string;
+    location: string;
+    whatsapp: string;
+  }) => Promise<{ ok: boolean; message: string }>;
+  getPushPublicKey: (args: Record<string, never>) => Promise<{ publicKey: string }>;
+  savePushSubscription: (args: {
+    token: string;
+    endpoint: string;
+    p256dh: string;
+    auth: string;
+  }) => Promise<Ok>;
+  removePushSubscription: (args: { token: string; endpoint: string }) => Promise<Ok>;
+  sendTestPush: (args: { token: string }) => Promise<{ sent: number; failed: number }>;
 }
 
 export const actionsImpl: Actions = {
@@ -958,7 +1057,7 @@ export const actionsImpl: Actions = {
       .map((c) => ({ title: c.title.trim().slice(0, 80), amount: c.amount }));
     const { data, error } = await supabaseAdmin()
       .from("priests")
-      .update({ default_charges: charges, track_show_money: !!args.trackShowMoney })
+      .update({ default_charges: charges, track_show_money: !!args.trackShowMoney, intake_enabled: !!args.intakeEnabled })
       .eq("id", priestId)
       .select("*")
       .maybeSingle();
@@ -1995,6 +2094,13 @@ export const actionsImpl: Actions = {
       sessions: [] as SessionOut[],
       payments: [] as PaymentOut[],
       invoices: [] as InvoiceOut[],
+      intakeEnabled: false,
+      intakeFilled: false,
+      motherName: "",
+      dob: "",
+      occupation: "",
+      location: "",
+      whatsapp: "",
     };
     const passcode = str(args.passcode, 12).toUpperCase();
     if (!passcode) return empty;
@@ -2062,6 +2168,87 @@ export const actionsImpl: Actions = {
             )
         : [],
       invoices,
+      intakeEnabled: priest?.intake_enabled !== false,
+      intakeFilled: !!client.intake_filled_at,
+      motherName: client.mother_name,
+      dob: client.dob,
+      occupation: client.occupation,
+      location: client.location,
+      whatsapp: client.whatsapp,
     };
+  },
+
+  async submitIntake(args) {
+    const passcode = str(args.passcode, 12).toUpperCase();
+    if (!passcode) return { ok: false, message: "This link is not complete. Ask your Babalawo for the full link." };
+    const db = supabaseAdmin();
+    const { data } = await db.from("clients").select("*").eq("passcode", passcode).maybeSingle();
+    const client = data as ClientRow | null;
+    if (!client) return { ok: false, message: "We could not find your file. Check the link and passcode with your Babalawo." };
+    const priest = await getPriest(client.priest_id);
+    if (!priest || priest.intake_enabled === false) {
+      return { ok: false, message: "This form is not open. Message your Babalawo directly." };
+    }
+    const fullName = reqStr(args.fullName, 120, "Your full name");
+    const { error } = await db
+      .from("clients")
+      .update({
+        full_name: fullName,
+        mother_name: str(args.motherName, 120),
+        dob: str(args.dob, 40),
+        occupation: str(args.occupation, 120),
+        location: str(args.location, 160),
+        whatsapp: str(args.whatsapp, 200),
+        intake_filled_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", client.id);
+    if (error) throw new Error(error.message);
+    void sendPushToPriest(client.priest_id, {
+      title: "New client form",
+      body: `${fullName} just filled their form. Their file is ready in your temple.`,
+      url: "/",
+    }).catch(() => undefined);
+    return { ok: true, message: "Thank you. Your Babalawo now has your file." };
+  },
+
+  async getPushPublicKey() {
+    const keys = await getVapidKeys();
+    return { publicKey: keys?.publicKey ?? "" };
+  },
+
+  async savePushSubscription(args) {
+    const priest = await priestFromToken(args.token);
+    const endpoint = str(args.endpoint, 1000);
+    const p256dh = str(args.p256dh, 300);
+    const auth = str(args.auth, 300);
+    if (!endpoint || !p256dh || !auth) throw new Error("This phone could not be set for notifications.");
+    const { error } = await supabaseAdmin()
+      .from("push_subscriptions")
+      .upsert(
+        { priest_id: priest.id, endpoint, p256dh, auth },
+        { onConflict: "endpoint" },
+      );
+    if (error) throw new Error(error.message);
+    return { ok: true as const };
+  },
+
+  async removePushSubscription(args) {
+    const priest = await priestFromToken(args.token);
+    await supabaseAdmin()
+      .from("push_subscriptions")
+      .delete()
+      .eq("priest_id", priest.id)
+      .eq("endpoint", str(args.endpoint, 1000));
+    return { ok: true as const };
+  },
+
+  async sendTestPush(args) {
+    const priest = await priestFromToken(args.token);
+    return sendPushToPriest(priest.id, {
+      title: "Babalawo",
+      body: "Notifications are working on this phone.",
+      url: "/",
+    });
   },
 };

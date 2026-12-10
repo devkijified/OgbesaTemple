@@ -41,6 +41,8 @@ interface PriestRow {
   default_charges: unknown;
   track_show_money: boolean;
   intake_enabled: boolean;
+  failed_pin_attempts: number;
+  pin_locked_until: string | null;
   created_at: string;
 }
 
@@ -629,6 +631,46 @@ async function requireOwnMedia(args: unknown, mediaId: number): Promise<void> {
   }
 }
 
+
+function normalizePhone(value: unknown): string {
+  const digits = str(value, 40).replace(/[^0-9]/g, "");
+  if (digits.startsWith("0")) return `234${digits.slice(1)}`;
+  return digits;
+}
+
+// One PIN door for every sign-in road: lockout after five wrong PINs,
+// counter reset on success, token issued server side.
+async function verifyPinAndIssueToken(priest: PriestRow, pin: string, wrongPinMessage: string) {
+  if (priest.pin_locked_until && new Date(priest.pin_locked_until).getTime() > Date.now()) {
+    throw new Error("Too many wrong PINs. Wait 15 minutes, then try again.");
+  }
+  if (priest.pin_hash === "" || priest.pin_hash !== (await hashPin(checkPin(pin)))) {
+    const attempts = (priest.failed_pin_attempts ?? 0) + 1;
+    await supabaseAdmin()
+      .from("priests")
+      .update({
+        failed_pin_attempts: attempts,
+        pin_locked_until:
+          attempts >= 5 ? new Date(Date.now() + 15 * 60 * 1000).toISOString() : priest.pin_locked_until,
+      })
+      .eq("id", priest.id);
+    throw new Error(wrongPinMessage);
+  }
+  if (priest.status === "suspended") {
+    throw new Error("This temple is suspended at the moment.");
+  }
+  await supabaseAdmin()
+    .from("priests")
+    .update({ failed_pin_attempts: 0, pin_locked_until: null })
+    .eq("id", priest.id);
+  const token = makeToken();
+  const { error } = await supabaseAdmin()
+    .from("auth_tokens")
+    .insert({ token, role: "priest", priest_id: priest.id });
+  if (error) throw new Error(error.message);
+  return { token, priest: priestDto(priest) };
+}
+
 interface VapidKeys {
   publicKey: string;
   privateKey: string;
@@ -756,7 +798,6 @@ async function uniquePasscode(): Promise<string> {
 /* ---------------- the action surface ---------------- */
 
 export interface Actions {
-  listPriests: (args: Record<string, never>) => Promise<{ priests: PriestOut[] }>;
   createPriest: (args: {
     name: string;
     templeName: string;
@@ -786,6 +827,10 @@ export interface Actions {
   }) => Promise<Ok>;
   priestSignIn: (args: {
     priestId: number;
+    pin: string;
+  }) => Promise<{ token: string; priest: PriestOut }>;
+  signInByPhone: (args: {
+    phone: string;
     pin: string;
   }) => Promise<{ token: string; priest: PriestOut }>;
   validatePriestSession: (args: {
@@ -1044,25 +1089,6 @@ export interface Actions {
 export const actionsImpl: Actions = {
   /* ---------------- temples and auth ---------------- */
 
-  async listPriests() {
-    // Public door (the sign-in page): temple name, Babalawo name and town
-    // only. A Babalawo's WhatsApp number and settings never leave the
-    // server for an unsigned visitor.
-    const { data, error } = await supabaseAdmin()
-      .from("priests")
-      .select("*")
-      .order("id", { ascending: false });
-    if (error) throw new Error(error.message);
-    return {
-      priests: ((data ?? []) as PriestRow[]).map((row) => ({
-        ...priestDto(row),
-        whatsapp: "",
-        defaultCharges: [],
-        trackShowMoney: true,
-        intakeEnabled: false,
-      })),
-    };
-  },
 
   async createPriest(args) {
     const pin = checkPin(args.pin);
@@ -1149,21 +1175,26 @@ export const actionsImpl: Actions = {
     const priestId = posInt(args.priestId, "Temple");
     const priest = await getPriest(priestId);
     if (!priest) throw new Error("Temple not found.");
-    if (priest.status === "suspended") {
-      throw new Error("This temple is suspended at the moment.");
-    }
-    if (priest.pin_hash === "") {
-      throw new Error("No PIN has been set for this temple yet.");
-    }
-    if (priest.pin_hash !== (await hashPin(checkPin(args.pin)))) {
-      throw new Error("That PIN is not correct. Check it and try again.");
-    }
-    const token = makeToken();
-    const { error } = await supabaseAdmin()
-      .from("auth_tokens")
-      .insert({ token, role: "priest", priest_id: priest.id });
+    return verifyPinAndIssueToken(priest, args.pin, "That PIN is not correct. Check it and try again.");
+  },
+
+  async signInByPhone(args) {
+    // The private door: a Babalawo signs in with his own WhatsApp number
+    // and PIN. No temple is ever listed or offered to anyone.
+    const phone = normalizePhone(args.phone);
+    const generic = "That number and PIN do not match a temple. Check both and try again.";
+    if (phone.length < 10) throw new Error(generic);
+    const { data, error } = await supabaseAdmin().from("priests").select("*");
     if (error) throw new Error(error.message);
-    return { token, priest: priestDto(priest) };
+    const rows = (data ?? []) as PriestRow[];
+    const exact = rows.filter((r) => normalizePhone(r.whatsapp) === phone);
+    const tail = rows.filter((r) => {
+      const n = normalizePhone(r.whatsapp);
+      return n.length >= 10 && n.slice(-10) === phone.slice(-10);
+    });
+    const candidates = exact.length > 0 ? exact : tail;
+    if (candidates.length !== 1) throw new Error(generic);
+    return verifyPinAndIssueToken(candidates[0] as PriestRow, args.pin, generic);
   },
 
   async validatePriestSession(args) {

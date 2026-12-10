@@ -12,7 +12,7 @@ const tealArt = "/assets/teal.webp";
 
 const FIELDS = actionFields<Actions>();
 
-type Priest = ApiResponse<typeof api, "listPriests">["priests"][number];
+type Priest = NonNullable<ApiResponse<typeof api, "validatePriestSession">["priest"]>;
 type Client = ApiResponse<typeof api, "listClients">["clients"][number];
 type Session = ApiResponse<typeof api, "listSessions">["sessions"][number];
 type Payment = ApiResponse<typeof api, "listPayments">["payments"][number];
@@ -3895,15 +3895,11 @@ function PaymentsScreen({
 
 function MoreScreen({
   priest,
-  priests,
-  switchPriest,
   setSheet,
   onSignOut,
   openWorkspace,
 }: {
   priest: Priest;
-  priests: Priest[];
-  switchPriest: (id: number) => void;
   setSheet: (s: Sheet) => void;
   onSignOut: () => void;
   openWorkspace: () => void;
@@ -3965,42 +3961,6 @@ function MoreScreen({
         </button>
       </div>
 
-      <SectionTitle>Temples on this app</SectionTitle>
-      <div className="space-y-2.5">
-        {priests.map((p) => (
-          <button
-            key={p.id}
-            type="button"
-            onClick={() => switchPriest(p.id)}
-            aria-label={`Switch to ${p.templeName}`}
-            className="flex w-full items-center gap-3 rounded-3xl bg-[var(--surface)] p-4 text-left shadow-sm transition active:scale-[0.99]"
-          >
-            <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--accent)] text-[var(--gold-soft)]">
-              <Ic name="landmark" size={20} />
-            </span>
-            <span className="flex-1">
-              <span className="block font-display text-[15px] text-[var(--text)]">{p.templeName}</span>
-              <span className="block text-sm text-[var(--dim)]">
-                {p.title} {p.name}
-              </span>
-            </span>
-            {p.id === priest.id ? (
-              <span className="flex items-center gap-1 text-sm font-semibold text-[var(--green)]">
-                <Ic name="check" size={17} /> Inside
-              </span>
-            ) : (
-              <Ic name="chevron" size={18} className="text-[var(--dim)]" />
-            )}
-          </button>
-        ))}
-        <button
-          type="button"
-          onClick={() => setSheet({ kind: "addPriest" })}
-          className="flex min-h-12 w-full items-center justify-center gap-2 rounded-3xl border border-dashed border-[var(--border)] bg-transparent px-4 font-display text-sm text-[var(--terra)]"
-        >
-          <Ic name="plus" size={18} /> Add another Babalawo's temple
-        </button>
-      </div>
 
       <button
         type="button"
@@ -5663,33 +5623,34 @@ function PinPad({
 /* ---------------- auth + invoice screens ---------------- */
 
 function AuthScreen({
-  priests,
-  loading,
-  onSignIn,
+  onSignInByPhone,
   onSetup,
 }: {
-  priests: Priest[];
-  loading: boolean;
-  onSignIn: (priest: Priest, pin: string) => Promise<string>;
+  onSignInByPhone: (phone: string, pin: string) => Promise<string>;
   onSetup: () => void;
 }) {
-  const [selected, setSelected] = useState<Priest | null>(null);
+  const [signingIn, setSigningIn] = useState(false);
+  const [phone, setPhone] = useState("");
+  const [pin, setPin] = useState("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
-  const listRef = useRef<HTMLDivElement | null>(null);
-  const [flash, setFlash] = useState(false);
 
-  const goToSignIn = () => {
-    if (priests.length === 1) {
-      const only = priests[0];
-      if (only) {
-        setSelected(only);
-        return;
-      }
+  const submit = () => {
+    if (phone.replace(/[^0-9]/g, "").length < 10) {
+      setError("Enter the WhatsApp number on your temple file.");
+      return;
     }
-    listRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-    setFlash(true);
-    window.setTimeout(() => setFlash(false), 1600);
+    if (!/^\d{4,8}$/.test(pin)) {
+      setError("Enter your PIN of 4 to 8 digits.");
+      return;
+    }
+    setPending(true);
+    setError("");
+    void onSignInByPhone(phone, pin)
+      .then((msg) => {
+        if (msg) setError(msg);
+      })
+      .finally(() => setPending(false));
   };
 
   return (
@@ -5701,35 +5662,65 @@ function AuthScreen({
       />
       <div className="absolute inset-0 bg-gradient-to-b from-[#141b31]/25 via-[#141b31]/35 to-[#141b31]" />
       <div className="relative flex flex-1 flex-col px-5 pb-7 pt-5">
-        {selected ? (
-          <div className="mt-auto rounded-[28px] bg-[var(--bg)] p-5 shadow-xl">
-            <PinPad
-              title={`${selected.templeName}`}
-              subtitle={`Sign in as ${selected.title} ${selected.name}. Enter the PIN for this temple.`}
-              submitLabel="Enter my temple"
-              pending={pending}
-              error={error}
-              onSubmit={(pin) => {
-                setPending(true);
-                setError("");
-                void onSignIn(selected, pin)
-                  .then((msg) => {
-                    if (msg) setError(msg);
-                  })
-                  .finally(() => setPending(false));
-              }}
-            />
+        {signingIn ? (
+          <form
+            className="mt-auto rounded-[28px] bg-[var(--bg)] p-5 shadow-xl"
+            onSubmit={(e) => {
+              e.preventDefault();
+              submit();
+            }}
+          >
+            <p className="font-display text-lg text-[var(--text)]">Sign in to your temple</p>
+            <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">
+              Your WhatsApp number and your PIN. Your temple is yours alone here.
+            </p>
+            <div className="mt-4">
+              <FieldError message={error} />
+              <label htmlFor="signin-phone" className="mb-1.5 block text-[13px] font-semibold text-[var(--dim)]">
+                WhatsApp number
+              </label>
+              <input
+                id="signin-phone"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
+                autoFocus
+                placeholder="e.g. 0803 000 0000"
+                className="min-h-14 w-full rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] px-4 font-display text-[17px] text-[var(--text)] outline-none placeholder:text-[var(--dim)] focus:border-[var(--gold)]"
+              />
+              <label htmlFor="signin-pin" className="mb-1.5 mt-4 block text-[13px] font-semibold text-[var(--dim)]">
+                PIN
+              </label>
+              <input
+                id="signin-pin"
+                value={pin}
+                onChange={(e) => setPin(e.target.value.replace(/[^0-9]/g, ""))}
+                type="password"
+                inputMode="numeric"
+                autoComplete="off"
+                placeholder="Enter PIN"
+                className="min-h-14 w-full rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] px-4 text-center font-display text-[24px] tracking-[0.4em] text-[var(--text)] outline-none placeholder:text-[var(--dim)] focus:border-[var(--gold)]"
+              />
+            </div>
+            <div className="mt-4">
+              <GoldButton type="submit" disabled={pending}>
+                {pending ? "Checking…" : "Enter my temple"}
+              </GoldButton>
+            </div>
             <button
               type="button"
               onClick={() => {
-                setSelected(null);
+                setSigningIn(false);
                 setError("");
+                setPin("");
               }}
               className="mx-auto mt-2 flex min-h-11 items-center px-4 text-sm font-semibold text-[var(--terra)]"
             >
-              Choose a different temple
+              Back
             </button>
-          </div>
+          </form>
         ) : (
           <>
             <div className="mt-auto">
@@ -5743,69 +5734,18 @@ function AuthScreen({
                 The record book for your temple.
               </p>
             </div>
-            {loading ? (
-              <div className="mt-7 space-y-3" aria-label="Loading temples">
-                <Skeleton className="h-16 w-full rounded-3xl" />
-                <Skeleton className="h-14 w-full rounded-2xl" />
-              </div>
-            ) : priests.length === 0 ? (
-              <div className="mt-7">
-                <GoldButton onClick={onSetup}>
-                  <Ic name="plus" size={19} /> Set up my temple
-                </GoldButton>
-              </div>
-            ) : (
-              <>
-                <div
-                  ref={listRef}
-                  className={`mt-7 rounded-3xl transition-all ${flash ? "bg-white/10 ring-2 ring-[var(--gold)]" : ""}`}
-                >
-                  <p className="text-[11px] font-bold uppercase tracking-[0.18em]" style={{ color: "var(--gold-soft)" }}>
-                    Sign in
-                  </p>
-                  <div className="mt-2.5 space-y-2.5">
-                    {priests.map((p) => (
-                      <button
-                        key={p.id}
-                        type="button"
-                        disabled={p.status === "suspended"}
-                        onClick={() => setSelected(p)}
-                        aria-label={`Sign in to ${p.templeName}`}
-                        className="flex w-full items-center gap-3 rounded-3xl bg-[var(--surface)] p-4 text-left shadow-sm transition active:scale-[0.99] disabled:opacity-55"
-                      >
-                        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[var(--accent)] text-[var(--gold-soft)]">
-                          <Ic name="landmark" size={21} />
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate font-display text-[15px] text-[var(--text)]">{p.templeName}</span>
-                          <span className="block truncate text-sm text-[var(--dim)]">
-                            {p.title} {p.name}
-                            {p.location ? ` · ${p.location}` : ""}
-                          </span>
-                        </span>
-                        {p.status === "suspended" ? (
-                          <Chip tone="dim">Suspended</Chip>
-                        ) : (
-                          <Ic name="chevron" size={18} className="text-[var(--dim)]" />
-                        )}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div className="mt-5">
-                  <GoldButton onClick={goToSignIn}>
-                    <Ic name="key" size={19} /> Sign in to my temple
-                  </GoldButton>
-                  <button
-                    type="button"
-                    onClick={onSetup}
-                    className="mt-2.5 flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-white/10 font-display text-[15px] text-white ring-1 ring-white/25 backdrop-blur-sm transition active:scale-[0.99]"
-                  >
-                    <Ic name="plus" size={18} /> Set up my temple
-                  </button>
-                </div>
-              </>
-            )}
+            <div className="mt-7">
+              <GoldButton onClick={() => setSigningIn(true)}>
+                <Ic name="key" size={19} /> Sign in
+              </GoldButton>
+              <button
+                type="button"
+                onClick={onSetup}
+                className="mt-2.5 flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-white/10 font-display text-[15px] text-white ring-1 ring-white/25 backdrop-blur-sm transition active:scale-[0.99]"
+              >
+                <Ic name="plus" size={18} /> Set up my temple
+              </button>
+            </div>
           </>
         )}
       </div>
@@ -6122,12 +6062,6 @@ export function App() {
     };
   }, []);
 
-  const priestsQuery = useQuery({
-    queryKey: ["priests"],
-    queryFn: () => api.listPriests({}),
-  });
-  const priests = useMemo(() => priestsQuery.data?.priests ?? [], [priestsQuery.data]);
-
   const sessionQuery = useQuery({
     queryKey: ["priestSession", priestToken],
     queryFn: () => api.validatePriestSession({ token: priestToken ?? "" }),
@@ -6174,6 +6108,19 @@ export function App() {
   const handleSignIn = async (p: Priest, pin: string): Promise<string> => {
     try {
       const res = await api.priestSignIn({ priestId: p.id, pin });
+      window.localStorage.setItem("ogbesa-priest-token", res.token);
+      setPriestToken(res.token);
+      setView({ name: "main" });
+      setTab("home");
+      return "";
+    } catch (e) {
+      return e instanceof Error ? e.message : "Could not sign in. Try again.";
+    }
+  };
+
+  const handleSignInByPhone = async (phone: string, pin: string): Promise<string> => {
+    try {
+      const res = await api.signInByPhone({ phone, pin });
       window.localStorage.setItem("ogbesa-priest-token", res.token);
       setPriestToken(res.token);
       setView({ name: "main" });
@@ -6402,23 +6349,21 @@ export function App() {
 
           {view.name === "track" ? (
             <TrackScreen key="track" initialCode={trackCode} />
-          ) : priestsQuery.isPending || (!!priestToken && sessionQuery.isPending) ? (
+          ) : !!priestToken && sessionQuery.isPending ? (
             <ListSkeleton />
-          ) : priestsQuery.isError ? (
+          ) : !!priestToken && sessionQuery.isError ? (
             <div className="px-4 pt-10 text-center">
               <p className="font-display text-base text-[var(--text)]">The temple book did not open.</p>
               <p className="mx-auto mt-1 max-w-[280px] text-sm leading-relaxed text-[var(--dim)]">
                 Check your connection and try again.
               </p>
               <div className="mt-4 flex justify-center">
-                <PrimaryButton onClick={() => void priestsQuery.refetch()}>Try again</PrimaryButton>
+                <PrimaryButton onClick={() => void sessionQuery.refetch()}>Try again</PrimaryButton>
               </div>
             </div>
           ) : !priest ? (
             <AuthScreen
-              priests={priests}
-              loading={false}
-              onSignIn={handleSignIn}
+              onSignInByPhone={handleSignInByPhone}
               onSetup={() => setSheet({ kind: "addPriest" })}
             />
           ) : view.name === "client" ? (
@@ -6470,14 +6415,6 @@ export function App() {
           ) : (
             <MoreScreen
               priest={priest}
-              priests={priests}
-              switchPriest={(id) => {
-                const target = priests.find((p) => p.id === id);
-                if (target && target.id !== priest.id) {
-                  signOutPriest();
-                  setSheet({ kind: "pin", priest: target });
-                }
-              }}
               setSheet={setSheet}
               onSignOut={signOutPriest}
               openWorkspace={openWorkspace}

@@ -9,10 +9,18 @@
 import type { Actions } from "../../server/src/actions";
 
 async function call(action: string, args: unknown): Promise<unknown> {
+  // Every call carries the signed-in Babalawo's session token; the server
+  // checks it on every temple door. An explicit token in args (sign-out,
+  // session check, push settings) always wins over the stored one.
+  const stored =
+    typeof window !== "undefined"
+      ? window.localStorage.getItem("ogbesa-priest-token") ?? ""
+      : "";
+  const withToken = { token: stored, ...((args as object | null) ?? {}) };
   const res = await fetch("/api/actions", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ action, args: args ?? {} }),
+    body: JSON.stringify({ action, args: withToken }),
   });
   const data = (await res.json().catch(() => null)) as
     | { result?: unknown; error?: string }

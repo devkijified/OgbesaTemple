@@ -579,6 +579,56 @@ async function priestFromToken(token: string): Promise<PriestRow> {
   return priest;
 }
 
+
+function tokenOf(args: unknown): string {
+  return str((args as { token?: unknown } | null)?.token, 100);
+}
+
+async function requirePriest(args: unknown): Promise<PriestRow> {
+  return priestFromToken(tokenOf(args));
+}
+
+async function requireOwnPriestId(args: unknown, priestId: number): Promise<void> {
+  const priest = await requirePriest(args);
+  if (priest.id !== priestId) throw new Error("That temple is not yours to open.");
+}
+
+async function requireOwnClient(args: unknown, clientId: number): Promise<void> {
+  const priest = await requirePriest(args);
+  const client = await getClientRow(clientId);
+  if (!client || client.priest_id !== priest.id) {
+    throw new Error("That client file is not in your temple.");
+  }
+}
+
+async function requireOwnRow(args: unknown, table: string, id: number): Promise<void> {
+  const priest = await requirePriest(args);
+  const { data } = await supabaseAdmin().from(table).select("priest_id").eq("id", id).maybeSingle();
+  const row = data as { priest_id?: number } | null;
+  if (!row || row.priest_id !== priest.id) {
+    throw new Error("That record is not in your temple.");
+  }
+}
+
+async function requireOwnMedia(args: unknown, mediaId: number): Promise<void> {
+  const priest = await requirePriest(args);
+  const { data } = await supabaseAdmin()
+    .from("session_media")
+    .select("session_id")
+    .eq("id", mediaId)
+    .maybeSingle();
+  const media = data as { session_id?: number } | null;
+  if (!media?.session_id) throw new Error("That item is not in your temple.");
+  const { data: s } = await supabaseAdmin()
+    .from("sessions")
+    .select("priest_id")
+    .eq("id", media.session_id)
+    .maybeSingle();
+  if ((s as { priest_id?: number } | null)?.priest_id !== priest.id) {
+    throw new Error("That item is not in your temple.");
+  }
+}
+
 interface VapidKeys {
   publicKey: string;
   privateKey: string;
@@ -1022,6 +1072,7 @@ export const actionsImpl: Actions = {
   },
 
   async updatePriest(args) {
+    await requireOwnPriestId(args, posInt(args.priestId, "Temple"));
     const priestId = posInt(args.priestId, "Temple");
     const { data, error } = await supabaseAdmin()
       .from("priests")
@@ -1041,6 +1092,7 @@ export const actionsImpl: Actions = {
   },
 
   async saveSettings(args) {
+    await requireOwnPriestId(args, posInt(args.priestId, "Temple"));
     const priestId = posInt(args.priestId, "Temple");
     const charges = (Array.isArray(args.defaultCharges) ? args.defaultCharges : [])
       .filter(
@@ -1067,6 +1119,7 @@ export const actionsImpl: Actions = {
   },
 
   async changePriestPin(args) {
+    await requireOwnPriestId(args, posInt(args.priestId, "Temple"));
     const priestId = posInt(args.priestId, "Temple");
     const priest = await getPriest(priestId);
     if (!priest) throw new Error("Temple not found.");
@@ -1216,6 +1269,7 @@ export const actionsImpl: Actions = {
   /* ---------------- dashboard and clients ---------------- */
 
   async getDashboard(args) {
+    await requireOwnPriestId(args, posInt(args.priestId, "Temple"));
     const priestId = posInt(args.priestId, "Temple");
     const db = supabaseAdmin();
     const [{ data: clientData }, { data: sessionData }, { data: paymentData }, { data: chargeData }] =
@@ -1267,6 +1321,7 @@ export const actionsImpl: Actions = {
   },
 
   async listClients(args) {
+    await requireOwnPriestId(args, posInt(args.priestId, "Temple"));
     const priestId = posInt(args.priestId, "Temple");
     const db = supabaseAdmin();
     const [{ data: rowData }, { data: paymentData }, { data: chargeData }, { data: sessionData }] =
@@ -1302,6 +1357,7 @@ export const actionsImpl: Actions = {
   },
 
   async createClient(args) {
+    await requireOwnPriestId(args, posInt(args.priestId, "Temple"));
     const priestId = posInt(args.priestId, "Temple");
     const label = args.label === "omo_awo" ? "omo_awo" : "client";
     const passcode = await uniquePasscode();
@@ -1329,6 +1385,7 @@ export const actionsImpl: Actions = {
   },
 
   async getClient(args) {
+    await requireOwnClient(args, posInt(args.clientId, "Client"));
     const clientId = posInt(args.clientId, "Client");
     const client = await getClientRow(clientId);
     if (!client) throw new Error("Client file not found.");
@@ -1365,6 +1422,7 @@ export const actionsImpl: Actions = {
   },
 
   async updateClient(args) {
+    await requireOwnClient(args, posInt(args.clientId, "Client"));
     const clientId = posInt(args.clientId, "Client");
     const label = args.label === "omo_awo" ? "omo_awo" : "client";
     if (!["active", "completed", "archived"].includes(args.status)) {
@@ -1402,6 +1460,7 @@ export const actionsImpl: Actions = {
   },
 
   async markFollowUpDone(args) {
+    await requireOwnClient(args, posInt(args.clientId, "Client"));
     const clientId = posInt(args.clientId, "Client");
     await supabaseAdmin()
       .from("clients")
@@ -1411,6 +1470,7 @@ export const actionsImpl: Actions = {
   },
 
   async deleteClient(args) {
+    await requireOwnClient(args, posInt(args.clientId, "Client"));
     const clientId = posInt(args.clientId, "Client");
     const db = supabaseAdmin();
     const { data: invoiceData } = await db.from("invoices").select("*").eq("client_id", clientId);
@@ -1434,6 +1494,7 @@ export const actionsImpl: Actions = {
   },
 
   async regeneratePasscode(args) {
+    await requireOwnClient(args, posInt(args.clientId, "Client"));
     const clientId = posInt(args.clientId, "Client");
     const passcode = await uniquePasscode();
     await supabaseAdmin()
@@ -1446,6 +1507,7 @@ export const actionsImpl: Actions = {
   /* ---------------- sessions ---------------- */
 
   async listSessions(args) {
+    await requireOwnPriestId(args, posInt(args.priestId, "Temple"));
     const priestId = posInt(args.priestId, "Temple");
     const db = supabaseAdmin();
     const [{ data: rowData }, { data: clientData }] = await Promise.all([
@@ -1463,6 +1525,7 @@ export const actionsImpl: Actions = {
   },
 
   async addSession(args) {
+    await requireOwnClient(args, posInt(args.clientId, "Client"));
     const clientId = posInt(args.clientId, "Client");
     const client = await getClientRow(clientId);
     if (!client) throw new Error("Client file not found.");
@@ -1498,6 +1561,7 @@ export const actionsImpl: Actions = {
   },
 
   async updateSession(args) {
+    await requireOwnRow(args, "sessions", posInt(args.sessionId, "Session"));
     const sessionId = posInt(args.sessionId, "Session");
     await supabaseAdmin()
       .from("sessions")
@@ -1516,6 +1580,7 @@ export const actionsImpl: Actions = {
   },
 
   async deleteSession(args) {
+    await requireOwnRow(args, "sessions", posInt(args.sessionId, "Session"));
     const sessionId = posInt(args.sessionId, "Session");
     const db = supabaseAdmin();
     const { data } = await db.from("sessions").select("*").eq("id", sessionId).maybeSingle();
@@ -1529,6 +1594,7 @@ export const actionsImpl: Actions = {
   },
 
   async saveSessionVoiceNote(args) {
+    await requireOwnRow(args, "sessions", posInt(args.sessionId, "Session"));
     const sessionId = posInt(args.sessionId, "Session");
     const mimeType = str(args.mimeType, 80);
     if (!mimeType.startsWith("audio/")) throw new Error("That file is not a voice recording.");
@@ -1557,6 +1623,7 @@ export const actionsImpl: Actions = {
   },
 
   async getSessionVoiceNote(args) {
+    await requireOwnRow(args, "sessions", posInt(args.sessionId, "Session"));
     const sessionId = posInt(args.sessionId, "Session");
     const { data } = await supabaseAdmin()
       .from("sessions")
@@ -1572,6 +1639,7 @@ export const actionsImpl: Actions = {
   },
 
   async addSessionMedia(args) {
+    await requireOwnRow(args, "sessions", posInt(args.sessionId, "Session"));
     const sessionId = posInt(args.sessionId, "Session");
     const kind = args.kind === "video" ? "video" : "photo";
     const mimeType = str(args.mimeType, 80);
@@ -1623,6 +1691,7 @@ export const actionsImpl: Actions = {
   },
 
   async listSessionMedia(args) {
+    await requireOwnRow(args, "sessions", posInt(args.sessionId, "Session"));
     const sessionId = posInt(args.sessionId, "Session");
     const { data } = await supabaseAdmin()
       .from("session_media")
@@ -1643,6 +1712,7 @@ export const actionsImpl: Actions = {
   },
 
   async deleteSessionMedia(args) {
+    await requireOwnMedia(args, posInt(args.mediaId, "Item"));
     const mediaId = posInt(args.mediaId, "Media");
     const db = supabaseAdmin();
     const { data } = await db.from("session_media").select("*").eq("id", mediaId).maybeSingle();
@@ -1655,6 +1725,7 @@ export const actionsImpl: Actions = {
   },
 
   async deleteSessionVoiceNote(args) {
+    await requireOwnRow(args, "sessions", posInt(args.sessionId, "Session"));
     const sessionId = posInt(args.sessionId, "Session");
     const db = supabaseAdmin();
     const { data } = await db.from("sessions").select("*").eq("id", sessionId).maybeSingle();
@@ -1670,6 +1741,7 @@ export const actionsImpl: Actions = {
   /* ---------------- charges, payments, invoices ---------------- */
 
   async addCharge(args) {
+    await requireOwnClient(args, posInt(args.clientId, "Client"));
     const clientId = posInt(args.clientId, "Client");
     const amount = Math.trunc(Number(args.amount) || 0);
     if (amount <= 0 || amount > 1000000000) throw new Error("Amount is not valid.");
@@ -1695,6 +1767,7 @@ export const actionsImpl: Actions = {
   },
 
   async deleteCharge(args) {
+    await requireOwnRow(args, "charges", posInt(args.chargeId, "Charge"));
     const chargeId = posInt(args.chargeId, "Charge");
     const { data } = await supabaseAdmin()
       .from("charges")
@@ -1711,6 +1784,7 @@ export const actionsImpl: Actions = {
   },
 
   async listPayments(args) {
+    await requireOwnPriestId(args, posInt(args.priestId, "Temple"));
     const priestId = posInt(args.priestId, "Temple");
     const db = supabaseAdmin();
     const [{ data: rowData }, { data: clientData }] = await Promise.all([
@@ -1731,6 +1805,7 @@ export const actionsImpl: Actions = {
   },
 
   async addPayment(args) {
+    await requireOwnClient(args, posInt(args.clientId, "Client"));
     const clientId = posInt(args.clientId, "Client");
     const amount = Math.trunc(Number(args.amount) || 0);
     if (amount <= 0 || amount > 1000000000) throw new Error("Amount is not valid.");
@@ -1772,12 +1847,14 @@ export const actionsImpl: Actions = {
   },
 
   async deletePayment(args) {
+    await requireOwnRow(args, "payments", posInt(args.paymentId, "Payment"));
     const paymentId = posInt(args.paymentId, "Payment");
     await supabaseAdmin().from("payments").delete().eq("id", paymentId);
     return { ok: true as const };
   },
 
   async createInvoice(args) {
+    await requireOwnClient(args, posInt(args.clientId, "Client"));
     const clientId = posInt(args.clientId, "Client");
     const client = await getClientRow(clientId);
     if (!client) throw new Error("Client file not found.");
@@ -1818,6 +1895,7 @@ export const actionsImpl: Actions = {
   },
 
   async getInvoice(args) {
+    await requireOwnRow(args, "invoices", posInt(args.invoiceId, "Invoice"));
     const invoiceId = posInt(args.invoiceId, "Invoice");
     const db = supabaseAdmin();
     const { data } = await db.from("invoices").select("*").eq("id", invoiceId).maybeSingle();
@@ -1839,6 +1917,7 @@ export const actionsImpl: Actions = {
   },
 
   async listInvoices(args) {
+    await requireOwnPriestId(args, posInt(args.priestId, "Temple"));
     const priestId = posInt(args.priestId, "Temple");
     const db = supabaseAdmin();
     const [{ data: rowData }, { data: clientData }] = await Promise.all([
@@ -1857,6 +1936,7 @@ export const actionsImpl: Actions = {
   },
 
   async setInvoiceStatus(args) {
+    await requireOwnRow(args, "invoices", posInt(args.invoiceId, "Invoice"));
     const invoiceId = posInt(args.invoiceId, "Invoice");
     if (args.status !== "draft" && args.status !== "sent") {
       throw new Error("Status is not valid.");
@@ -1868,6 +1948,7 @@ export const actionsImpl: Actions = {
   /* ---------------- workspace and photo reading (OCR) ---------------- */
 
   async readPhotoText(args) {
+    await requirePriest(args);
     const mimeType = str(args.mimeType, 80);
     const kind = mimeType.startsWith("image/png")
       ? "image/png"
@@ -1941,6 +2022,7 @@ export const actionsImpl: Actions = {
   },
 
   async createWorkspaceItem(args) {
+    await requireOwnPriestId(args, posInt(args.priestId, "Temple"));
     const priestId = posInt(args.priestId, "Temple");
     const mimeType = str(args.mimeType, 80);
     if (!mimeType.startsWith("image/")) {
@@ -1983,6 +2065,7 @@ export const actionsImpl: Actions = {
   },
 
   async listWorkspaceItems(args) {
+    await requireOwnPriestId(args, posInt(args.priestId, "Temple"));
     const priestId = posInt(args.priestId, "Temple");
     const db = supabaseAdmin();
     const { data } = await db
@@ -2018,6 +2101,7 @@ export const actionsImpl: Actions = {
   },
 
   async getWorkspaceItem(args) {
+    await requireOwnRow(args, "workspace_items", posInt(args.itemId, "Item"));
     const itemId = posInt(args.itemId, "Workspace item");
     const db = supabaseAdmin();
     const { data } = await db.from("workspace_items").select("*").eq("id", itemId).maybeSingle();
@@ -2033,6 +2117,7 @@ export const actionsImpl: Actions = {
   },
 
   async updateWorkspaceItem(args) {
+    await requireOwnRow(args, "workspace_items", posInt(args.itemId, "Item"));
     const itemId = posInt(args.itemId, "Workspace item");
     const unsure = Array.isArray(args.unsureLines)
       ? args.unsureLines.filter((x): x is string => typeof x === "string").slice(0, 100)
@@ -2062,6 +2147,7 @@ export const actionsImpl: Actions = {
   },
 
   async deleteWorkspaceItem(args) {
+    await requireOwnRow(args, "workspace_items", posInt(args.itemId, "Item"));
     const itemId = posInt(args.itemId, "Workspace item");
     const db = supabaseAdmin();
     const { data } = await db.from("workspace_items").select("*").eq("id", itemId).maybeSingle();

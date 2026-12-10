@@ -1045,12 +1045,23 @@ export const actionsImpl: Actions = {
   /* ---------------- temples and auth ---------------- */
 
   async listPriests() {
+    // Public door (the sign-in page): temple name, Babalawo name and town
+    // only. A Babalawo's WhatsApp number and settings never leave the
+    // server for an unsigned visitor.
     const { data, error } = await supabaseAdmin()
       .from("priests")
       .select("*")
       .order("id", { ascending: false });
     if (error) throw new Error(error.message);
-    return { priests: ((data ?? []) as PriestRow[]).map(priestDto) };
+    return {
+      priests: ((data ?? []) as PriestRow[]).map((row) => ({
+        ...priestDto(row),
+        whatsapp: "",
+        defaultCharges: [],
+        trackShowMoney: true,
+        intakeEnabled: false,
+      })),
+    };
   },
 
   async createPriest(args) {
